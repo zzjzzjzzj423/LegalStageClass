@@ -60,7 +60,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--post-shortlist-n", type=int, default=30)
     run.add_argument("--dense-backend", choices=("local", "siliconflow"), default="local")
     run.add_argument("--file-domains", type=Path, default=Path("data/processed/file_domains.jsonl"))
-    run.add_argument("--navigation-model", default="BAAI/bge-small-zh-v1.5")
+    run.add_argument("--navigation-model", default="models/bge-m3")
     run.add_argument("--cache-root", type=Path, default=Path(".cache/legal-stage-class"))
     acceptance = commands.add_parser("acceptance", help="run baseline, PRE, and POST for exactly three live queries")
     acceptance.add_argument("--dataset", type=Path, required=True)
@@ -78,7 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     acceptance.add_argument("--dense-backend", choices=("local", "siliconflow"), default="local")
     acceptance.add_argument("--file-domains", type=Path, default=Path("data/processed/file_domains.jsonl"))
-    acceptance.add_argument("--navigation-model", default="BAAI/bge-small-zh-v1.5")
+    acceptance.add_argument("--navigation-model", default="models/bge-m3")
     acceptance.add_argument("--cache-root", type=Path, default=Path(".cache/legal-stage-class"))
     return parser
 

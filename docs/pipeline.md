@@ -14,9 +14,9 @@
 
 领域允许重叠，选中多个领域后按文件 ID、条文 ID 分别去重。文件内的全部条文继承文件标签，不拆分综合文件内部章节。例如《民法典》整体归入民事、婚姻和住房领域，领域内因此可能出现其他主题的条文。
 
-领域表示采用现有名称与分类关键词，领域导航使用本地 `BAAI/bge-small-zh-v1.5`。当前本地实验使用同一个模型进行 Dense 条文检索，与 BM25 通过 RRF 融合。
+领域表示采用现有名称与分类关键词，领域导航使用本地 `models/bge-m3`。当前本地实验使用同一个模型进行 Dense 条文检索，与 BM25 通过 RRF 融合。
 
-> 实现说明：本地 BGE-M3 重跑时，四个方法统一传入 `--dense-backend local --navigation-model models/bge-m3`，用于领域导航、文件标题相似度和 Dense 条文检索。CLI 默认模型仍是 `BAAI/bge-small-zh-v1.5`。原定的 SiliconFlow BGE-M3 变体使用 `--dense-backend siliconflow`，应单列结果。模型位置、Jev 和 SiliconFlow 密钥配置见 [README](../README.md#minimal-runnable-experiment)。
+> 实现说明：四个方法默认使用本地 `models/bge-m3`，用于领域导航、文件标题相似度和 Dense 条文检索。原定的 SiliconFlow BGE-M3 变体使用 `--dense-backend siliconflow`，应单列结果。模型位置、Jev 和 SiliconFlow 密钥配置见 [README](../README.md#minimal-runnable-experiment)。
 
 ## 3. 实验流程与具体设置
 
@@ -157,7 +157,7 @@ Jev 请求按 API 返回的输入 token 以 $0.042/百万 token 估算费用。P
 
 ## 7. 实施顺序与当前状态
 
-当前 CLI 的四个方法都采用按文件裁剪，并对各自候选范围内的完整排名做 RRF 融合。前三组已有本地 BGE-M3 的 308 题正式评估；第四组 `cross_encoder_rerank` 已完成 308 题的 SiliconFlow Qwen3-Reranker-8B 独立测试：Recall@10 52.25%、nDCG@10 47.13%、Hit@1 44.16%、Top-30 shortlist recall 53.11%。该结果使用本地 BGE-small 做初始领域导航和 Dense 检索，不能直接与 BGE-M3 + Jev POST 做模型归因比较。完整记录见 [Qwen3-Reranker-8B 结果](experiment-results.md#qwen3-reranker-8b-独立后置重排2026-11-10)。
+当前 CLI 的四个方法都采用按文件裁剪，并对各自候选范围内的完整排名做 RRF 融合。前三组已有本地 BGE-M3 的 308 题正式评估；第四组 `cross_encoder_rerank` 也已完成相同 BGE-M3 初始检索下的 308 题 SiliconFlow Qwen3-Reranker-8B 测试：Recall@10 59.85%、nDCG@10 53.34%、Hit@1 49.03%、Hit@10 71.43%、Top-30 shortlist recall 62.02%。完整记录见 [Qwen3-Reranker-8B 结果](experiment-results.md#qwen3-reranker-8b-独立后置重排2026-11-10)。
 
 本轮聚焦前置文件筛选与后置条文重排，不加入两级领域路由、分类器训练、concept tagging 或前后干预叠加。
 

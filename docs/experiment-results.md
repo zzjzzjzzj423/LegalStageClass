@@ -59,8 +59,8 @@
 
 ```text
 用户问题
- → 本地 BGE-small 领域导航与目录裁剪
- → BM25 + 本地 BGE-small Dense
+ → 本地 BGE-M3 领域导航与目录裁剪
+ → BM25 + 本地 BGE-M3 Dense
  → RRF（常数 60）
  → 取 Top-30 条文候选
  → SiliconFlow `Qwen/Qwen3-Reranker-8B` 重排
@@ -72,27 +72,27 @@
 ### 308 题结果
 
 - 评估题数：308
-- Dense/领域导航：本地 `BAAI/bge-small-zh-v1.5`
+- Dense/领域导航：本地 `models/bge-m3`（BAAI revision `5617a9f61b028005a4858fdac845db406aefb181`）
 - 重排模型：`Qwen/Qwen3-Reranker-8B`
 - 候选深度：30
 - 最终输出：Top-10
-- 运行目录：`artifacts/runs/cross_encoder_rerank-5b11df773366/`
+- 运行目录：`artifacts/runs/cross_encoder_rerank-82ebb8770d60/`
 
 | 指标 | 结果 |
 | --- | ---: |
-| Recall@10 | **52.25%** |
-| nDCG@10 | **47.13%** |
-| Hit@1 | **44.16%** |
-| Shortlist Recall@30 | **53.11%** |
+| Recall@10 | **59.85%** |
+| nDCG@10 | **53.34%** |
+| Hit@1 | **49.03%** |
+| Hit@10 | **71.43%**（220 / 308） |
+| Shortlist Recall@30 | **62.02%** |
 | 平均 shortlist 大小 | 30.00 |
-| Domain Retention | 85.06% |
-| Domain Complete Retention | 83.44% |
+| Domain Retention | 88.26% |
 
-该链路的最终 Recall@10 与 Top-30 候选 Recall 只相差 0.86 个百分点，说明在当前候选集内，Qwen3-Reranker-8B 已经接近可达到的召回上限。下一步的主要收益应来自领域导航和 BM25/Dense 初始召回，而不是继续更换后置排序器。
+Qwen3-Reranker-8B 只能在 RRF Top-30 中重新排序；没有进入候选集的参考法条无法被它找回。Top-30 候选覆盖率为 62.02%，因此初始领域导航和 BM25/Dense 召回仍然决定最终上限。
 
-本次运行复用了语料向量缓存（`corpus_embedding_source=disk_cache`），本地模型预热约 8.35 秒，BM25 索引构建约 1.96 秒。`known_provider_cost_usd=0.0` 仅表示本次运行没有配置 reranker 的计费换算参数，不代表 SiliconFlow 必然免费；真实费用应结合 provider ledger 的 input token 和账户价格核对。
+本次运行复用了语料向量缓存（`corpus_embedding_source=disk_cache`）。端到端 P50/P95 为 8.72 / 100.05 秒。SiliconFlow 账单显示该模型代金券抵扣金额为 ¥1.0433（约 $0.15541）；项目内的 `known_provider_cost_usd=0.0` 仅表示当时没有配置价格换算。
 
-该结果不能直接与上面的 BGE-M3 + Jev POST 结果做模型归因比较，因为两次运行的初始 Dense 后端不同：本实验使用本地 BGE-small，而正式 Jev 结果使用本地 BGE-M3。正式对照应先在相同 BGE-small 配置下运行 `baseline_hybrid`，再计算 `cross_encoder_rerank` 的逐题差异。
+Qwen 与 Hybrid、PRE、POST 现在使用相同的 BGE-M3 初始检索配置，但它们仍是不同的干预方法：Qwen 重排 RRF Top-30，PRE 先筛文件，POST 使用 Jev Choice 重排候选。
 
 可复现实验命令：
 
@@ -102,7 +102,7 @@ python -m legal_stage_class run `
   --strategy cross_encoder_rerank `
   --query-set configs\stard_final_308_v6.json `
   --dense-backend local `
-  --navigation-model BAAI/bge-small-zh-v1.5
+  --navigation-model models/bge-m3
 ```
 
 ## 历史设置与结果

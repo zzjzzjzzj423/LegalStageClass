@@ -38,6 +38,7 @@ Retrieval quality:
 - Recall@10
 - nDCG@10
 - Hit@1
+- Hit@10
 - Domain and file-stage gold retention
 - Shortlist recall and actual shortlist size for POST
 
@@ -61,7 +62,7 @@ tests/                   Tests
 
 The implementation contains four independent arms: `baseline_hybrid`, `jev_pre_route`, `jev_post_rerank`, and `cross_encoder_rerank`. The cross-encoder arm uses SiliconFlow's rerank API and defaults to `Qwen/Qwen3-Reranker-8B`. It does not implement concept tagging, validation/final locking, or an offline embedding model.
 
-The first 308-query `cross_encoder_rerank` run completed with Recall@10 52.25%, nDCG@10 47.13%, Hit@1 44.16%, and Top-30 shortlist recall 53.11%. This run used local `BAAI/bge-small-zh-v1.5` for initial navigation and Dense retrieval; see [the detailed result record](docs/experiment-results.md#qwen3-reranker-8b-独立后置重排2026-11-10) for the caveat on comparing it with the BGE-M3 + Jev results.
+The 308-query `cross_encoder_rerank` run completed with Recall@10 59.85%, nDCG@10 53.34%, Hit@1 49.03%, Hit@10 71.43%, and Top-30 shortlist recall 62.02%. It uses local BGE-M3 for initial navigation and Dense retrieval before Qwen3-Reranker-8B reorders the RRF Top 30.
 
 ### Dataset setup for collaborators
 
@@ -84,9 +85,9 @@ python -m pip install -e .
 legal-stage-class data prepare --raw-root data/raw/STARD
 ```
 
-The retrieval arms require a local `BAAI/bge-small-zh-v1.5`
-checkpoint for domain and title navigation. Install its optional runtime and
-place the checkpoint in the local Hugging Face cache (the default is offline):
+The retrieval arms require the local `models/bge-m3` checkpoint for domain
+navigation, file-title similarity, and Dense article retrieval. Install its
+optional runtime before running an experiment:
 
 ```bash
 python -m pip install -e '.[navigation]'
@@ -108,7 +109,7 @@ The cross-encoder arm defaults to `Qwen/Qwen3-Reranker-8B` and uses `SILICONFLOW
 TYPESAFE_API_KEY=your-key
 ```
 
-For the BGE-M3 experiment, pass `--dense-backend local --navigation-model models/bge-m3` to every arm. This local model is used for domain navigation, file-title similarity, and Dense article retrieval. The local checkpoints are stored under `models/bge-m3` (BAAI revision `5617a9f61b028005a4858fdac845db406aefb181`) and `models/bge-small-zh-v1.5` (BAAI revision `7999e1d3359715c523056ef9478215996d62a620`). Use `--navigation-model models/bge-small-zh-v1.5` to select the latter explicitly. The CLI default remains `BAAI/bge-small-zh-v1.5`. To reproduce the remote BGE-M3 variant, use `--dense-backend siliconflow` and set `SILICONFLOW_API_KEY`.
+Local BGE-M3 is the CLI default and is used for domain navigation, file-title similarity, and Dense article retrieval. Its checkpoint is stored under `models/bge-m3` (BAAI revision `5617a9f61b028005a4858fdac845db406aefb181`). To reproduce the remote BGE-M3 variant, use `--dense-backend siliconflow` and set `SILICONFLOW_API_KEY`.
 
 The first run embeds all 55,348 corpus articles locally and reports progress. This is a one-time local computation; its vectors are cached for later arms and runs.
 

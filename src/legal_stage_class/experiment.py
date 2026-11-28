@@ -35,7 +35,7 @@ class RunOptions:
     post_shortlist_n: int = 30
     dense_backend: str = "local"
     file_domains_path: Path = Path("data/processed/file_domains.jsonl")
-    navigation_model: str = "BAAI/bge-small-zh-v1.5"
+    navigation_model: str = "models/bge-m3"
     cache_root: Path = Path(".cache/legal-stage-class")
 
 
