@@ -11,6 +11,8 @@ from typing import Any
 
 from data.processed.prepare_stard import load_dataset
 
+from . import concept_experiment
+from .concepts import ARTICLE_ONLY
 from .artifacts import write_run
 from .embedding_cache import EmbeddingCache, corpus_cache_identity
 from .jev_cache import JevDecisionCache, file_choice_cache_identity, post_rerank_cache_identity
@@ -37,6 +39,22 @@ class RunOptions:
     file_domains_path: Path = Path("data/processed/file_domains.jsonl")
     navigation_model: str = "models/bge-m3"
     cache_root: Path = Path(".cache/legal-stage-class")
+    legacy_jev: bool = False
+    candidate_k: int = 1000
+    route_threshold: float = 0.5
+    min_laws: int = 1
+    max_laws: int = 20
+    jev_batch_size: int = 32
+    pre_cost_ceiling_usd: float = 20.0
+    tag_weights: tuple[float, float, float] = (0.4, 0.4, 0.2)
+    article_tags_path: Path | None = None
+    concept_vocab_path: Path | None = None
+    tagger_kind: str = "bert"
+    bert_model_dir: Path | None = None
+    tag_threshold: float = 0.5
+    concept_pipeline: str = ARTICLE_ONLY
+    article_weak_labels_path: Path | None = None
+    query_tags_path: Path | None = None
 
 
 def _qrel_map(rows: list[dict[str, Any]]) -> dict[str, set[str]]:
@@ -56,6 +74,7 @@ class ExperimentRunner:
 
     def __init__(self) -> None:
         self._corpus_vectors: dict[str, list[list[float]]] = {}
+        self._concept_runner = concept_experiment.ExperimentRunner()
         self._navigators: dict[tuple[Path, str], LocalBgeNavigator] = {}
 
     def _navigator(self, options: RunOptions, laws: list[dict[str, Any]]) -> LocalBgeNavigator:
@@ -67,6 +86,8 @@ class ExperimentRunner:
         return navigator
 
     def run(self, dataset_path: Path, options: RunOptions) -> Path:
+        if options.strategy == "during_tagging" or (options.legacy_jev and options.strategy in {"jev_pre_route", "jev_post_rerank"}):
+            return self._concept_runner.run(dataset_path, options)
         valid_strategies = {"baseline_hybrid", "jev_pre_route", "jev_post_rerank", "cross_encoder_rerank"}
         if options.strategy not in valid_strategies:
             raise ValueError(f"strategy must be one of: {', '.join(sorted(valid_strategies))}")

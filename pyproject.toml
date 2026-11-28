@@ -9,11 +9,12 @@ description = "Minimal live experiments for Chinese statute retrieval"
 requires-python = ">=3.11"
 dependencies = ["python-dotenv>=1"]
 
-[project.scripts]
-legal-stage-class = "legal_stage_class.cli:main"
-
 [project.optional-dependencies]
 navigation = ["torch", "transformers>=4.36"]
+tag-retrieval = ["numpy", "scipy", "scikit-learn"]
+
+[project.scripts]
+legal-stage-class = "legal_stage_class.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src", "."]

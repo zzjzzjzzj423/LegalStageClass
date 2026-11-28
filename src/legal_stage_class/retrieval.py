@@ -53,9 +53,27 @@ def cosine_topk(query_vector: list[float], corpus: list[dict[str, str]], vectors
     return sorted(scored, key=lambda pair: (-pair[1], pair[0]))[:k]
 
 
-def rrf(rankings: list[list[tuple[str, float]]], k: int, constant: int = 60) -> list[tuple[str, float]]:
+def weighted_rrf(rankings: list[list[tuple[str, float]]], weights: list[float], k: int, constant: int = 60) -> list[tuple[str, float]]:
+    if len(rankings) != len(weights):
+        raise ValueError("weighted_rrf needs one weight per ranking")
     scores: dict[str, float] = {}
-    for ranking in rankings:
+    for ranking, weight in zip(rankings, weights):
         for rank, (article_id, _) in enumerate(ranking, 1):
-            scores[article_id] = scores.get(article_id, 0.0) + 1 / (constant + rank)
+            scores[article_id] = scores.get(article_id, 0.0) + weight / (constant + rank)
     return sorted(scores.items(), key=lambda pair: (-pair[1], pair[0]))[:k]
+
+
+def rrf(rankings: list[list[tuple[str, float]]], k: int, constant: int = 60) -> list[tuple[str, float]]:
+    return weighted_rrf(rankings, [1.0] * len(rankings), k, constant)
+
+
+def tag_overlap_topk(query_tags: set[str], article_tags: dict[str, set[str]], k: int, allowed_ids: set[str] | None = None) -> list[tuple[str, float]]:
+    """Rank articles by the size of the shared-concept overlap with the query."""
+    scored: list[tuple[str, float]] = []
+    for article_id, tags in article_tags.items():
+        if allowed_ids is not None and article_id not in allowed_ids:
+            continue
+        overlap = len(query_tags & tags)
+        if overlap > 0:
+            scored.append((article_id, float(overlap)))
+    return sorted(scored, key=lambda pair: (-pair[1], pair[0]))[:k]

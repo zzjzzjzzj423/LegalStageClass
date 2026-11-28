@@ -170,3 +170,16 @@ def load_dataset(dataset: Path) -> dict[str, Any]:
         "laws": read_jsonl(dataset / "law_catalog.jsonl"),
         "dataset_hash": dataset.name,
     }
+
+
+def tune_train_queries(queries: list[dict[str, str]], splits: dict[str, Any]) -> list[dict[str, str]]:
+    train, final = splits.get("tune_train"), splits.get("final")
+    if not isinstance(train, list) or not train or not isinstance(final, list):
+        raise ValueError("splits.json must contain a nonempty tune_train split and a final split")
+    train_ids = set(train)
+    if train_ids.intersection(final):
+        raise ValueError("tune_train and final splits overlap")
+    selected = [query for query in queries if query["query_id"] in train_ids]
+    if {query["query_id"] for query in selected} != train_ids:
+        raise ValueError("tune_train contains query IDs missing from the dataset")
+    return selected

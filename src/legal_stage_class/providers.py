@@ -13,12 +13,32 @@ import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from pathlib import Path
 from threading import Lock
 from typing import Any, Callable
 
 from .jev_budget import REQUEST_TOKEN_LIMIT, JevBudget, cost_usd
+from .legacy_jev_cache import PRE_NOUL_INSTRUCTIONS
 from .jev_cache import FILE_CHOICE_INSTRUCTIONS, POST_CHOICE_INSTRUCTIONS
 from .util import env_float
+
+
+_PROJECT_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+
+
+def _project_siliconflow_key() -> str | None:
+    try:
+        lines = _PROJECT_ENV_FILE.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return None
+    for line in lines:
+        name, separator, value = line.partition("=")
+        if separator and name.strip() == "SILICONFLOW_API_KEY":
+            value = value.strip()
+            if len(value) >= 2 and value[0] in {"'", '"'} and value[-1] == value[0]:
+                value = value[1:-1].strip()
+            return value or None
+    return None
 
 
 @dataclass
@@ -88,9 +108,9 @@ def _post_json(endpoint: str, api_key: str, payload: dict[str, Any], timeout_sec
 
 class SiliconFlow:
     def __init__(self, ledger: ProviderLedger, *, batch_size: int = 32, concurrency: int | None = None):
-        self.api_key = os.environ.get("SILICONFLOW_API_KEY")
+        self.api_key = _project_siliconflow_key() or os.environ.get("SILICONFLOW_API_KEY")
         if not self.api_key:
-            raise RuntimeError("SILICONFLOW_API_KEY is required for Dense retrieval")
+            raise RuntimeError("set SILICONFLOW_API_KEY in the project .env or the environment for Dense retrieval")
         self.endpoint = os.environ.get("SILICONFLOW_EMBEDDINGS_URL", "https://api.siliconflow.cn/v1/embeddings")
         self.model = os.environ.get("SILICONFLOW_EMBEDDING_MODEL", "BAAI/bge-m3")
         self.ledger, self.batch_size = ledger, batch_size
@@ -275,3 +295,75 @@ class Jev:
         )
         answer = answers.get("rerank", {})
         return self._choice_ranking(answer, criteria, "a_"), {"choice": answer.get("choice"), "confidence": answer.get("confidence")}
+
+
+class LegacyJev:
+    def __init__(self, ledger: ProviderLedger):
+        self.api_key = os.environ.get("TYPESAFE_API_KEY")
+        if not self.api_key:
+            raise RuntimeError("TYPESAFE_API_KEY is required for Jev experiments")
+        self.endpoint = os.environ.get("TYPESAFE_JEV_URL", "https://api.typesafe.ai/v1/systemone")
+        self.model = os.environ.get("TYPESAFE_JEV_MODEL", "jev-latest")
+        self.ledger = ledger
+
+    def _decide(self, state: dict[str, Any], questions: dict[str, Any], operation: str) -> dict[str, Any]:
+        response, elapsed = _post_json(self.endpoint, self.api_key, {"model": self.model, "state": state, "questions": questions})
+        self.ledger.add(
+            provider="typesafe_jev", operation=operation, elapsed_ms=elapsed,
+            usage=response.get("usage"), request_id=response.get("id") or response.get("request_id"),
+            cost_per_1k=env_float("TYPESAFE_JEV_COST_USD_PER_1K_TOKENS"),
+            reserved_cost_usd=env_float("TYPESAFE_JEV_RESERVED_USD_PER_JUDGMENT", 0.00003) * len(questions),
+        )
+        answers = response.get("answers")
+        if not isinstance(answers, dict):
+            raise RuntimeError("Jev response has no answers object")
+        return answers
+
+    def route_laws(self, query: str, laws: list[dict[str, Any]], batch_size: int = 32) -> dict[str, float]:
+        scores: dict[str, float] = {}
+        total_batches = max(1, (len(laws) + batch_size - 1) // batch_size)
+        report_every = max(1, total_batches // 10)
+        for offset in range(0, len(laws), batch_size):
+            batch = laws[offset : offset + batch_size]
+            questions = {
+                law["law_id"]: {
+                    "type": "noul",
+                    "instructions": PRE_NOUL_INSTRUCTIONS.format(canonical_law_name=law["canonical_law_name"]),
+                    "criteria": {"true": "该法律可能包含适用法条", "false": "该法律不太可能适用"},
+                }
+                for law in batch
+            }
+            answers = self._decide({"query": query}, questions, "jev_pre_noul")
+            for law in batch:
+                answer = answers.get(law["law_id"], {})
+                value = answer.get("noul") if isinstance(answer, dict) else None
+                if not isinstance(value, (int, float)) or not 0 <= value <= 1:
+                    raise RuntimeError(f"Jev Noul answer missing/invalid for {law['law_id']}")
+                scores[law["law_id"]] = float(value)
+            batch_number = offset // batch_size + 1
+            if batch_number == 1 or batch_number == total_batches or batch_number % report_every == 0:
+                print(
+                    f"[typesafe_jev] jev_pre_noul: {min(offset + len(batch), len(laws))}/{len(laws)} laws "
+                    f"({batch_number}/{total_batches} batches)",
+                    file=sys.stderr,
+                    flush=True,
+                )
+        return scores
+
+    def rerank(self, query: str, candidates: list[dict[str, str]]) -> tuple[list[tuple[str, float]], dict[str, Any]]:
+        criteria = {f"a_{article['article_id']}": f"{article['name']}\n{article['content']}" for article in candidates}
+        answers = self._decide(
+            {"query": query},
+            {"rerank": {"type": "choice", "instructions": POST_CHOICE_INSTRUCTIONS, "criteria": criteria}},
+            "jev_post_choice",
+        )
+        answer = answers.get("rerank", {})
+        probabilities = answer.get("probabilities") if isinstance(answer, dict) else None
+        if not isinstance(probabilities, dict) or set(probabilities) != set(criteria):
+            raise RuntimeError("Jev Choice response must provide a probability for every a_<article_id> option")
+        ranking = []
+        for option_id, probability in probabilities.items():
+            if not isinstance(probability, (int, float)) or not 0 <= probability <= 1:
+                raise RuntimeError(f"invalid Jev Choice probability for {option_id}")
+            ranking.append((option_id.removeprefix("a_"), float(probability)))
+        return sorted(ranking, key=lambda pair: (-pair[1], pair[0])), {"choice": answer.get("choice"), "confidence": answer.get("confidence")}

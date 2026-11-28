@@ -60,7 +60,7 @@ tests/                   Tests
 
 ## Minimal runnable experiment
 
-The implementation contains four independent arms: `baseline_hybrid`, `jev_pre_route`, `jev_post_rerank`, and `cross_encoder_rerank`. The cross-encoder arm uses SiliconFlow's rerank API and defaults to `Qwen/Qwen3-Reranker-8B`. It does not implement concept tagging, validation/final locking, or an offline embedding model.
+The implementation contains four independent arms: `baseline_hybrid`, `jev_pre_route`, `jev_post_rerank`, and `cross_encoder_rerank`. The cross-encoder arm uses SiliconFlow's rerank API and defaults to `Qwen/Qwen3-Reranker-8B`. The independent `during_tagging` arm uses BERT concept labels. See [the concept-tagging guide](docs/concept-tagging.md).
 
 The 308-query `cross_encoder_rerank` run completed with Recall@10 59.85%, nDCG@10 53.34%, Hit@1 49.03%, Hit@10 71.43%, and Top-30 shortlist recall 62.02%. It uses local BGE-M3 for initial navigation and Dense retrieval before Qwen3-Reranker-8B reorders the RRF Top 30.
 
@@ -206,3 +206,5 @@ The project uses STARD: *A Chinese Statute Retrieval Dataset Derived from Real-l
 
 - Paper: <https://aclanthology.org/2024.findings-emnlp.625/>
 
+
+Use `--legacy-jev` with `run` or `acceptance` for the original full-corpus Jev PRE and POST experiments. The baseline always uses the domain directory.
