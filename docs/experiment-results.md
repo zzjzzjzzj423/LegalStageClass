@@ -51,6 +51,60 @@
 - 正式运行目录为 `artifacts/runs/bge-m3-v6-final-{baseline_hybrid,jev_pre_route,jev_post_rerank}/`，保留参数、逐题排名、质量、延迟和请求日志。
 - `artifacts/bge-m3-final-308-v6/summary.json` 保存阶段覆盖、逐题配对比较汇总、分组指标和案例题号。同目录保存建库记录、运行命令、日志和输入代码的 SHA-256。
 
+## Qwen3-Reranker-8B 独立后置重排（2026-11-10）
+
+### 链路定义
+
+该实验臂命名为 `cross_encoder_rerank`，与 Jev PRE/POST 独立，不叠加任何 Jev 判断：
+
+```text
+用户问题
+ → 本地 BGE-M3 领域导航与目录裁剪
+ → BM25 + 本地 BGE-M3 Dense
+ → RRF（常数 60）
+ → 取 Top-30 条文候选
+ → SiliconFlow `Qwen/Qwen3-Reranker-8B` 重排
+ → 输出 Top-10 条文
+```
+
+初始检索与重排候选固定后，Qwen3-Reranker-8B 只负责对 Top-30 的“问题—法条名称—正文”进行相关性排序。结果写入内容寻址缓存，重复运行不会重复调用已经完成的候选重排。
+
+### 308 题结果
+
+- 评估题数：308
+- Dense/领域导航：本地 `models/bge-m3`（BAAI revision `5617a9f61b028005a4858fdac845db406aefb181`）
+- 重排模型：`Qwen/Qwen3-Reranker-8B`
+- 候选深度：30
+- 最终输出：Top-10
+- 运行目录：`artifacts/runs/cross_encoder_rerank-82ebb8770d60/`
+
+| 指标 | 结果 |
+| --- | ---: |
+| Recall@10 | **59.85%** |
+| nDCG@10 | **53.34%** |
+| Hit@1 | **49.03%** |
+| Hit@10 | **71.43%**（220 / 308） |
+| Shortlist Recall@30 | **62.02%** |
+| 平均 shortlist 大小 | 30.00 |
+| Domain Retention | 88.26% |
+
+Qwen3-Reranker-8B 只能在 RRF Top-30 中重新排序；没有进入候选集的参考法条无法被它找回。Top-30 候选覆盖率为 62.02%，因此初始领域导航和 BM25/Dense 召回仍然决定最终上限。
+
+本次运行复用了语料向量缓存（`corpus_embedding_source=disk_cache`）。端到端 P50/P95 为 8.72 / 100.05 秒。SiliconFlow 账单显示该模型代金券抵扣金额为 ¥1.0433（约 $0.15541）；项目内的 `known_provider_cost_usd=0.0` 仅表示当时没有配置价格换算。
+
+Qwen 与 Hybrid、PRE、POST 现在使用相同的 BGE-M3 初始检索配置，但它们仍是不同的干预方法：Qwen 重排 RRF Top-30，PRE 先筛文件，POST 使用 Jev Choice 重排候选。
+
+可复现实验命令：
+
+```powershell
+python -m legal_stage_class run `
+  --dataset data\processed\stard\d2bc0bf33155184c150c400cf1b29e03230e0dfc5c0a098dac5fdb3a59020482 `
+  --strategy cross_encoder_rerank `
+  --query-set configs\stard_final_308_v6.json `
+  --dense-backend local `
+  --navigation-model models/bge-m3
+```
+
 ## 历史设置与结果
 
 本报告记录当前实现的可复现摘要；原始 `artifacts/`、模型缓存和 provider
