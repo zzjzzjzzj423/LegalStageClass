@@ -47,6 +47,8 @@ Efficiency:
 - Per-query latency
 - Provider usage and actual/reserved cost
 
+The [results tables](docs/Group27_results.md) compare all six configurations on the same 308 questions. The [experiment report](docs/experiment-results.md) documents the paired comparisons, parameter sweeps and reproduction scripts.
+
 ## Repository layout
 
 ```text
