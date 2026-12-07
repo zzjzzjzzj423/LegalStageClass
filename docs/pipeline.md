@@ -84,7 +84,7 @@ Jev 从与方法一相同的领域目录中选择两份文件。标准答案涉�
 
 方法一和方法三对同一道题可以复用同一份 RRF 排名。方法三使用 30 条候选。本轮完整排名融合后的候选覆盖和 Jev 重排效果分别见 [阶段覆盖](experiment-results.md#阶段覆盖) 和 [正式结果](experiment-results.md#正式结果)。
 
-以 nDCG@10 为主，结合 Recall@10、Hit@1、延迟和费用，在新的 308 道评估题上与方法一逐题比较。原标题相似度选两份文件的后置重排成绩单列为[历史结果](experiment-results.md#开发集选择条文候选深度)。
+以 nDCG@10 为主，结合 Recall@10、Hit@1、Hit@10、延迟和费用，在 308 道评估题上与方法一逐题比较。先按标题相似度选两份文件的旧版后置重排见[历史结果](experiment-results.md#开发集选择条文候选深度)。
 
 ### 方法四：Qwen3-Reranker-8B 后置条文重排
 
@@ -129,7 +129,7 @@ Jev 从与方法一相同的领域目录中选择两份文件。标准答案涉�
 
 本次重跑统一使用[第六版 308 题评估清单](../configs/stard_final_308_v6.json)，按附件原始题号顺序运行。题单的 512 对题目与参考条文已和本地 qrels 逐题核对。CLI 用 `--query-set configs/stard_final_308_v6.json` 选择该清单。
 
-历史结果沿用当时的 309 题划分。旧 600 题开发子集与新评估集重合 112 题，本轮试跑和参数选择须排除这批题。
+历史结果沿用当时的 309 题划分，与 v6 的 308 题重叠 57 题。旧 600 题开发子集与 v6 重叠 112 题。正式试跑的 3 题选自 v6 题单之外；正式运行之后的参数敏感性实验特意沿用 v6 的 308 题做配对对照。
 
 领域标签是候选语料的组织方式，不是开发与评估划分；所有方法仍使用同一完整候选库定义，不按领域拆成互斥训练集和测试集。
 
@@ -139,7 +139,7 @@ Jev 从与方法一相同的领域目录中选择两份文件。标准答案涉�
 
 ### 检索质量
 
-共同报告 Recall@10、nDCG@10、Hit@1，以 nDCG@10 为建议主指标，同时检查答案召回的变化。所有方法在相同问题上逐题配对比较，使用问题级 paired bootstrap 报告差值的 95% 置信区间。
+共同报告 Recall@10、nDCG@10、Hit@1 和 Hit@10，以 nDCG@10 为主指标。Hit@10 统计前 10 条中至少有一条参考条文的题目比例。所有方法在相同问题上逐题配对比较，使用问题级 paired bootstrap 报告差值的 95% 置信区间。
 
 ### 阶段覆盖
 
@@ -180,12 +180,12 @@ Jev 请求按 API 返回的输入 token 以 $0.042/百万 token 估算费用。P
 - 所有向量预载内存，CPU 线程设为 4；每题每臂重复搜索 6 次，丢弃第 1 次，取后 5 次中位数。搜索计时包含领域评分、集合合并、向量子集构建、余弦打分及稳定排序至 Top-1000。三个臂按 full/Top-1/Top-2 顺序运行，未随机化；毫秒级差异仅作本机探索参考。
 - 查询编码逐题计时并供三个臂共用；下表端到端为该编码耗时与搜索中位耗时之和，不含模型载入、索引构建和结果文件写入。完整排序得到各档召回，未逐档单独测耗时，也不是 ANN 索引对比。
 
-复现命令（在仓库根目录 PowerShell）：
+复现需要 CUDA 版 PyTorch，且本地 Hugging Face 缓存中已有上述固定版本的模型与分词器。在仓库根目录运行：
 
 ```powershell
 $env:OPENBLAS_NUM_THREADS='4'
 $env:MKL_NUM_THREADS='4'
-D:/miniconda/envs/RAG/python.exe -u data/processed/benchmark_domain_retrieval.py
+python -u scripts/benchmark_domain_retrieval.py
 ```
 
 脚本复用现有语料读取、分类定义和指标模块；不改变正式 CLI。向量缓存在 `.cache/legal-stage-class/domain-pilot/`，身份包含模型、池化、长度、完整语料文本；原始汇总、固定题号、领域文本及逐题答案排名保存在 `artifacts/domain_pilot/summary.json`、`per_query.jsonl`。缓存、结果均不入 Git。
@@ -231,7 +231,7 @@ Recall 是先按每题标准条文求比例，再对 200 题宏平均；不是�
 
 ### 同批 200 题：Top-2 / Top-3 领域的文件标题规模
 
-使用 `D:/miniconda/envs/RAG/python.exe -u data/processed/benchmark_domain_retrieval.py --catalog-stats` 复现。沿用上述模型、领域文本和问题 ID；按文件 ID 对所选领域下的目录取并集。批量编码重算 Top-2 的选中领域已逐题与前次结果核对一致。原始结果在 `artifacts/domain_pilot/catalog_stats.json`，含 400 条问题与领域宽度记录。
+使用 `python -u scripts/benchmark_domain_retrieval.py --catalog-stats` 复现。沿用上述模型、领域文本和问题 ID；按文件 ID 对所选领域下的目录取并集。批量编码重算 Top-2 的选中领域已逐题与前次结果核对一致。原始结果在 `artifacts/domain_pilot/catalog_stats.json`，含 400 条问题与领域宽度记录。
 
 | 指标 | Top-2 领域 | Top-3 领域 |
 | --- | ---: | ---: |
@@ -280,7 +280,7 @@ Recall 是先按每题标准条文求比例，再对 200 题宏平均；不是�
 
 由于当前环境无 SiliconFlow 密钥，本次条文 Dense 使用已缓存本地 bge-small-zh-v1.5，未使用正式 BGE-M3；BM25 使用仓库实现和全库统计。因此本节属于本地代理实验，不是正式三臂成绩。
 
-复现：`D:/miniconda/envs/RAG/python.exe -u data/processed/benchmark_domain_retrieval.py --shortlist-stats`（CPU线程设置同前）。脚本顺便测了更多档位，完整结果保存在 `artifacts/domain_pilot/shortlist_stats.json`；下表仅列本次决策所需10/20/30。每个L取同一融合排名的前L条，不足则取实际全部，不补齐虚构候选。
+复现：`python -u scripts/benchmark_domain_retrieval.py --shortlist-stats`（CPU线程设置同前）。脚本顺便测了更多档位，完整结果保存在 `artifacts/domain_pilot/shortlist_stats.json`；下表仅列本次决策所需10/20/30。每个L取同一融合排名的前L条，不足则取实际全部，不补齐虚构候选。
 
 输入包括问题、指令、条文名称和完整正文，按实际 Choice JSON 构造，不截断正文。token数用本地 BGE tokenizer 对完整序列计数，仅为代理估算，不是Jev官方分词或usage；字符数和UTF-8字节数也独立记录。官方默认单问题32k、请求64k token（https://docs.typesafe.ai/models），本实验为一个Choice，首先受单问题限制。
 

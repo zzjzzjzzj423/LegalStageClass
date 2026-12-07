@@ -106,3 +106,13 @@ python .\scripts\run_query_tagging.py --evaluate-final --label-v5
 评测复用已有 BM25 排名和 SiliconFlow 的 BGE-M3 向量缓存。默认权重保持 `0.4,0.4,0.2`；可以显式指定 `--tag-weights` 来复核其他固定配比。每次会用相同权重对比第三、第五版，结果写到 `retrieval/metrics.json`。
 
 重建第五版标注可以运行 `python .\scripts\build_labels_v5.py --output "新目录"`。已有输出不会被覆盖。
+
+### v8 REF-142 优化实现单独计时（不用于论文延迟表）
+
+2026-12-01 在 AMD Ryzen 7 5800H / NVIDIA GeForce RTX 3060 Laptop GPU 上使用 PyTorch 2.0.0、CUDA 11.8、4 个 CPU 计算线程，逐题运行 REF-142。BERT 和 BGE-M3 查询编码在 GPU 上执行，BM25、标签匹配、向量打分及融合在 CPU 上执行。计时从查询进入领域导航到返回前十条法条并同步 GPU，排除模型加载、索引构建与离线法条向量生成。全部方法使用同一客户端电脑（项目组确认），不同方法的计算设备和远程服务开销有所不同。
+
+308 个逐题耗时的 P50 为 0.191861 秒，P95 为 0.319030 秒。此次 Dense 使用本机 BGE-M3 编码的法条向量，原质量评测使用 SiliconFlow BGE-M3 缓存。本次 Hit@1 为 28.57%，Hit@10 为 71.10%，Recall@10 为 59.06%，nDCG@10 为 40.74%。延迟属于该本地 GPU 配置。本地归档位于 `artifacts/ref142-gpu-timing/`。
+
+### v8 REF-142 与 Hybrid/Jev 一致的端到端计时
+
+在同一工作站按原表顺序运行全部 308 题，从领域导航到 Top-10 结果构造。共享 BGE-M3 导航与查询编码使用 CPU；采用原 BM25、逐候选 cosine_topk 和同一离线法条向量缓存。BERT 在线标签预测使用 RTX 3060 Laptop GPU，保留 REF-142 的每路 Top-1000 和三路加权融合。模型加载和共享索引构建在逐题计时之前。P50 为 1.782058 秒，P95 为 5.881372 秒。原 0.19/0.32 秒来自矩阵化打分及 GPU 查询编码的优化实现，不能填入原表。逐题数据见 artifacts/ref142-matched-timing/queries.jsonl，复跑前准备第八版的 308 题数据、标签和 BERT 检查点，以及正式 BGE-M3 实验的本地模型和语料向量缓存。在仓库根目录运行 `python scripts/time_ref142_matched.py`。
