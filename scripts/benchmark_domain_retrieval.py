@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'src'))
 from data.processed.classify_domains import DEFINITIONS
 from data.processed.prepare_stard import load_stard_corpus
-from legal_stage_class.metrics import _per_query
+from legal_stage_class.metrics import score_query
 
 MODEL = 'BAAI/bge-small-zh-v1.5'
 REVISION = '7999e1d3359715c523056ef9478215996d62a620'
@@ -131,7 +131,7 @@ def main():
                 record['gold_ranks'].append(ranking.index(article) + 1 if article in ranking else None)
             for depth in depths:
                 record['recalls'][str(depth)] = len(gold & set(ranking[:depth])) / len(gold)
-            record.update(_per_query(ranking, gold))
+            record.update(score_query(ranking, gold))
             rows.append(record)
         if number % 20 == 0:
             print('QUERY', number, '/', len(ids), flush=True)

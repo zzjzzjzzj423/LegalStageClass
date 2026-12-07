@@ -10,7 +10,8 @@ requires-python = ">=3.11"
 dependencies = ["python-dotenv>=1"]
 
 [project.optional-dependencies]
-navigation = ["torch", "transformers>=4.36"]
+test = ["pytest", "numpy", "scipy", "scikit-learn"]
+navigation = ["torch>=2.6", "transformers>=4.36", "sentencepiece"]
 tag-retrieval = ["numpy", "scipy", "scikit-learn"]
 
 [project.scripts]

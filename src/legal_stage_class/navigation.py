@@ -49,7 +49,7 @@ class LocalBgeNavigator:
                 import torch
                 from transformers import AutoModel, AutoTokenizer
             except ImportError as exc:  # pragma: no cover - depends on local optional setup
-                raise RuntimeError("领域导航需要安装 torch 和 transformers，并在本地准备 models/bge-m3") from exc
+                raise RuntimeError("Domain navigation requires torch, transformers and the local models/bge-m3 checkpoint") from exc
             if not hasattr(self, "_tokenizer"):
                 local_only = os.environ.get("LEGAL_STAGE_CLASS_NAVIGATION_LOCAL_ONLY", "1") != "0"
                 self._tokenizer = AutoTokenizer.from_pretrained(self.model_name, local_files_only=local_only)

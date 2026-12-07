@@ -1,4 +1,4 @@
-"""Metric definitions used identically by all three experimental arms."""
+"""Top-10 retrieval metrics and candidate coverage for STARD."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import math
 from typing import Any
 
 
-def _per_query(ranking: list[str], relevant: set[str], k: int = 10) -> dict[str, float]:
+def score_query(ranking: list[str], relevant: set[str], k: int = 10) -> dict[str, float]:
     top = ranking[:k]
     hits = [article_id in relevant for article_id in top]
     recall = sum(hits) / len(relevant) if relevant else 0.0
@@ -21,16 +21,24 @@ def _per_query(ranking: list[str], relevant: set[str], k: int = 10) -> dict[str,
 
 
 def _retention(rankings: dict[str, list[str]], qrels: dict[str, set[str]], allowed: dict[str, set[str]]) -> tuple[float, float]:
-    fractions = [len(allowed.get(query_id, set()) & qrels.get(query_id, set())) / max(1, len(qrels.get(query_id, set()))) for query_id in rankings]
-    complete = [qrels.get(query_id, set()).issubset(allowed.get(query_id, set())) for query_id in rankings]
-    return sum(fractions) / max(1, len(fractions)), sum(complete) / max(1, len(complete))
+    retained = 0.0
+    complete = 0
+    for query_id in rankings:
+        relevant = qrels.get(query_id, set())
+        candidates = allowed.get(query_id, set())
+        retained += len(candidates & relevant) / max(1, len(relevant))
+        complete += relevant.issubset(candidates)
+    count = max(1, len(rankings))
+    return retained / count, complete / count
 
 
 def evaluate(
     rankings: dict[str, list[str]], qrels: dict[str, set[str]], *, shortlist: dict[str, list[str]] | None = None,
     domain_allowed: dict[str, set[str]] | None = None, file_allowed: dict[str, set[str]] | None = None,
 ) -> dict[str, Any]:
-    per_query = {query_id: _per_query(ranking, qrels.get(query_id, set())) for query_id, ranking in rankings.items()}
+    per_query = {}
+    for query_id, ranking in rankings.items():
+        per_query[query_id] = score_query(ranking, qrels.get(query_id, set()))
     result: dict[str, Any] = {"query_count": len(per_query), "per_query": per_query}
     for metric in ("recall_at_10", "ndcg_at_10", "hit_at_1", "hit_at_10"):
         result[metric] = sum(row[metric] for row in per_query.values()) / max(1, len(per_query))
