@@ -24,6 +24,7 @@ import numpy as np
 from run_tag_retrieval_v4 import POOL, read_json
 from run_tag_retrieval_v7 import final_bert_tags, inputs, reference_map
 from tune_tag_retrieval_v8 import fixed_routes
+from legal_stage_class.metrics import score_query
 from legal_stage_class.reference_bonus import BonusConfig
 from legal_stage_class.retrieval import tag_overlap_topk, weighted_rrf
 from legal_stage_class.util import read_jsonl, write_json
@@ -68,32 +69,48 @@ def weight(row):
 
 
 def csv_write(path, rows):
-    rows=list(rows)
-    with path.open("w",encoding="utf-8-sig",newline="") as f:
-        w=csv.DictWriter(f,fieldnames=list(rows[0]));w.writeheader()
-        w.writerows({k:("uncapped" if k=="direct_cap" and v is None else v) for k,v in row.items()} for row in rows)
+    rows = list(rows)
+    with path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        for row in rows:
+            record = row.copy()
+            if "direct_cap" in record and record["direct_cap"] is None:
+                record["direct_cap"] = "uncapped"
+            writer.writerow(record)
 
 
-def exact_fusion(bm25,dense,labels,weights):
-    """Same full 1,000-route RRF and lexical ties as weighted_rrf."""
-    aids=sorted({a for route in (bm25,dense,labels) for a,_ in route})
-    index={a:i for i,a in enumerate(aids)}
-    denominators=np.full((3,len(aids)),np.inf,dtype=np.float64)
-    for j,route in enumerate((bm25,dense,labels)):
-        for rank,(aid,_) in enumerate(route,1):denominators[j,index[aid]]=60+rank
-    output=[]
-    for wb,wd,wt in weights:
-        scores=wb/denominators[0]+wd/denominators[1]+wt/denominators[2]
-        ix=np.argsort(-scores,kind="stable")[:10]
-        output.append([(aids[i],float(scores[i])) for i in ix])
-    return output
+def exact_fusion(bm25, dense, labels, weights):
+    """Fuse full routes and resolve tied scores by article ID."""
+    routes = (bm25, dense, labels)
+    article_ids = sorted({article_id for route in routes for article_id, _ in route})
+    positions = {}
+    for position, article_id in enumerate(article_ids):
+        positions[article_id] = position
+
+    denominators = np.full((3, len(article_ids)), np.inf, dtype=np.float64)
+    for route_index, route in enumerate(routes):
+        for rank, (article_id, _) in enumerate(route, 1):
+            denominators[route_index, positions[article_id]] = 60 + rank
+
+    rankings = []
+    for sparse_weight, dense_weight, label_weight in weights:
+        scores = (sparse_weight / denominators[0] + dense_weight / denominators[1]
+                  + label_weight / denominators[2])
+        top = np.argsort(-scores, kind="stable")[:10]
+        rankings.append([(article_ids[i], float(scores[i])) for i in top])
+    return rankings
 
 
-def metric(ranking,relevant):
-    hits=[a in relevant for a,_ in ranking[:10]]
-    discount=[1/math.log2(i+2) for i in range(10)]
-    return (int(bool(hits and hits[0])),int(any(hits)),sum(hits)/len(relevant),
-            sum(d for d,h in zip(discount,hits) if h)/sum(discount[:min(10,len(relevant))]))
+def metric(ranking, relevant):
+    articles = [article_id for article_id, _ in ranking]
+    scores = score_query(articles, relevant)
+    return (
+        scores["hit_at_1"],
+        scores["hit_at_10"],
+        scores["recall_at_10"],
+        scores["ndcg_at_10"],
+    )
 
 
 def ranked(rows):

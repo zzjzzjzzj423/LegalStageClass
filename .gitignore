@@ -19,7 +19,7 @@ data/processed/*
 !data/processed/prepare_stard.py
 !data/processed/classify_domains.py
 !data/processed/file_domains.jsonl
-!data/processed/数据集分类规则.md
+!data/processed/domain-audit.md
 models/
 outputs/
 runs/
@@ -33,3 +33,5 @@ artifacts/
 .env.*
 !.env.example
 
+
+.test-tmp/

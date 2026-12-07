@@ -1,12 +1,4 @@
-"""Shared pytest fixtures.
-
-``workspace_tmp`` replaces pytest's built-in ``tmp_path`` in this suite: the
-built-in fixture creates its directories with ``mkdir(mode=0o700)``, which the
-DSH sandbox on Windows records with a broken directory ACL (``mode=0o755`` and
-default-mode ``mkdir`` are fine). ``workspace_tmp`` uses a default-mode
-``mkdir`` under the workspace instead, so the same tests run both here and on a
-normal local machine.
-"""
+"""Temporary workspaces for filesystem-based tests."""
 
 from __future__ import annotations
 

@@ -1,8 +1,4 @@
-"""第二阶段：把文件名称组进一步归入 8 大类、22 个内容领域。
-
-复用 prepare_stard.py 的第一阶段分组函数，不重复实现名称前缀解析。
-当前输入为 1,258 个文件组，允许一个文件属于多个领域；生成分类结果及验收报告。
-"""
+"""Classify STARD file groups into 22 legal domains across eight categories."""
 from __future__ import annotations
 
 import hashlib
@@ -29,7 +25,7 @@ PARENTS = {
     "G05": "行政、国家事务与公共安全", "G06": "金融与财政税务",
     "G07": "土地、环境与基础设施", "G08": "社会公共服务",
 }
-# 第二阶段按文件名称中的内容关键词分类；标准答案不参与制定标签。
+# Match title keywords independently of relevance judgments.
 DEFINITIONS = [
     ("D01", "G01", "民事综合、合同与财产权利", r"民法典|民法通则|民法总则|合同|担保|债权|债务|物权|租赁|保管|定作|承揽|保证|抵押|质押|侵权|人身损害|精神损害|拍卖|不动产|动产|民事责任|诉讼时效"),
     ("D02", "G01", "婚姻家庭与继承", r"婚姻|家庭|离婚|夫妻|继承|收养|抚养|扶养|赡养|遗产"),
@@ -54,7 +50,7 @@ DEFINITIONS = [
     ("D21", "G08", "网络数据与通信", r"网络|互联网|数据|电信|通信|计算机|密码|电子签名|无线电|信息安全|个人信息|信息服务|信息系统|信息公开"),
     ("D22", "G08", "民政社会事务与特殊群体", r"(?<!人)民政|社会团体|社会组织|基金会|慈善|捐赠|公益|救助|救济|抚恤|残疾|老年|未成年人|妇女|儿童|退役|军属|烈士|殡葬|地名|边界|居民|村民|户口|户籍|旅游|旅馆|殡|志愿|红十字|归侨|侨眷|收容|流浪|安置|烈属|优抚|宗教|居住证|风景名胜|导游|旅行社"),
 ]
-# 名称有歧义时明确指定领域，例如文化遗产不属于婚姻继承；不依据标准答案修正。
+# Resolve ambiguous titles before applying the keyword rules.
 OVERRIDES = {
     "中华人民共和国民法典": ["D01", "D02", "D17"],
     "中华人民共和国刑法": ["D07"],
@@ -132,11 +128,9 @@ OVERRIDES = {
 
 
 def main():
-    """先取得第一阶段文件组，再生成领域分类与离线覆盖报告。"""
-    # 第一步：复用文件名称分组，当前语料得到 1,258 个文件组。
+    """Classify file groups and measure offline domain coverage."""
     corpus = load_stard_corpus(RAW / "corpus.jsonl")
     catalog, article_laws = group_articles_by_document(corpus)
-    # 第二步：为文件组匹配一个或多个内容领域。
     domains = []
     domain_articles = {}
     domain_files = {}
@@ -267,72 +261,36 @@ def main():
     stats["gold_informed_mean_reduction_percent"] = 100 * stats["gold_informed_mean_removed_articles"] / len(corpus)
     for filename in ("corpus.jsonl", "queries.json"):
         stats[filename + "_sha256"] = hashlib.sha256((RAW / filename).read_bytes()).hexdigest()
-    report = ["# 数据集分类规则", "", "## 分类规则", "",
-              "对象是 STARD 的 55,348 条候选条文，按现有名称前缀规则得到 1,258 个文件组，再归入 8 个大类、22 个具体领域。",
-              "1. 复用 data/processed/prepare_stard.py 的 group_articles_by_document：去掉条文名称末尾的‘第几条／第几条之几’，剩余名称相同即为一个文件组。",
-              "2. 判断领域时去掉最高人民法院、最高人民检察院这两个发布机关名称，避免把发布机关误当作内容领域；具体匹配词见data/processed/classify_domains.py。",
-              "3. 按文件名称中的内容关键词匹配领域，一个文件可匹配多个领域，例如劳动争议司法解释归入劳动领域，涉及诉讼程序时也可归入纠纷处理。",
-              "4. 对名称有歧义的文件明确指定归属，例如‘非物质文化遗产法’属于文化，而非婚姻继承；‘人民法院’中的连续字‘民法’不作为民事匹配依据。",
-              "5. 以文件为单位继承领域，不拆分综合文件内部章节。《民法典》整份归入民事、婚姻、住房三个领域。",
-              "6. 分类规则只使用候选文件名称，不使用问题标准答案。标准答案仅用于后面的覆盖核对和候选范围测算。", "",
-              "## 验收口径", "",
-              "保留原文件分组，按内容领域多标签归类；文件中的全部条文继承文件标签。没有拆分《民法典》等综合文件。分类使用名称规则及逐项修正，未用标准答案生成标签。",
-              "所有标准答案仅用于下文的覆盖验收。领域归属未经法律专家逐条复核，结构性无遗漏不代表语义分类完全准确。",
-              "选择领域时已知标准答案：合并所有标准条文的领域标签，再取这些领域下全部条文的并集。没有为了缩小范围而挑选更小的标签组合。这是利用标准答案做的离线范围测算，不是真实路由、检索 Recall 或 Jev 成绩。", "",
-              "## 覆盖与范围测算", "",
-              "| 检查项 | 结果 |", "| --- | ---: |",
-              f"| 文件名称组 | {len(catalog):,} |",
-              f"| 原始候选条文 | {len(corpus):,} |",
-              "| 未分类文件 / 条文 | 0 / 0 |",
-              f"| 同时归属多个领域的文件 | {stats['multi_domain_files']} |",
-              f"| 核对的问题 / 标准条目配对 | {len(queries):,} / {stats['gold_pairs']:,} |",
-              "| 标准答案领域并集遗漏标准条目 | 0 |",
-              f"| 标准答案领域并集平均剩余候选条文 | {stats['gold_informed_mean_candidate_articles']:,.2f} |",
-              f"| 标准答案领域并集平均少搜条文 | {stats['gold_informed_mean_removed_articles']:,.2f} |",
-              f"| 标准答案领域并集平均范围缩减 | {stats['gold_informed_mean_reduction_percent']:.2f}% |",
-              f"| 即使选择最佳单领域仍会漏答案的问题 | {single_failed_queries} |",
-              f"| 最佳单领域遗漏的标准条目配对 | {single_missed} |", "",
-              f"按全部标准条文标签取并集后的领域数量分布：{dict(sorted(coverage_counts.items()))}。",
-              "保留率为 100% 是已知标准答案所属领域后的结构性检查；不证明模型能选对领域，也不证明未标注条文都不相关。",
-              "《民法典》在本版整份挂入民事、婚姻和住房领域，因此这些领域的随机样例可能出现同一综合文件中其他主题的条文。这是文件级分类带入的噪声，不是条文级精细分类已经完成。", "",
-              "## 8 个大类与 22 个领域", "", "跨领域重复计入各领域，大类按条文 ID 取并集；不能把各行直接相加当作总条文数。", ""]
-    for parent_id, parent_name in PARENTS.items():
-        parent_articles = set()
-        parent_files = set()
-        for domain in domains:
-            if domain["parent_id"] == parent_id:
-                parent_articles.update(domain_articles[domain["domain_id"]])
-                parent_files.update(domain_files[domain["domain_id"]])
-        report.extend([f"### {parent_id} {parent_name}", "", f"去重后：{len(parent_files)} 个文件组，{len(parent_articles):,} 条法条。", "",
-                       "| 领域 | 文件组数 | 条文数 |", "| --- | ---: | ---: |"])
-        for row in summary:
-            if row["parent_id"] == parent_id:
-                report.append(f"| {row['domain_id']} {row['domain_name']} | {row['file_count']} | {row['article_count']:,} |")
-        report.append("")
-    report.extend(["## 每领域随机 5 条样例", "", f"固定随机种子 {SEED}；每领域先随机选 5 份不同文件，再每份抽一条，便于检查文件分类。正文仅展示前 180 字，完整正文可按 ID 查 data/raw/STARD/corpus.jsonl。", ""])
-    for domain in domains:
-        report.extend([f"### {domain['domain_id']} {domain['name']}", ""])
-        for row in samples:
-            if row["domain_id"] == domain["domain_id"]:
-                excerpt = " ".join(row["content"].replace("\\n", " ").split())[:180]
-                report.extend([f"- **{row['name']}**（ID {row['article_id']}）", f"  {excerpt}"])
-        report.append("")
-    report.extend(["## 强制只选一个领域时会遗漏的题", "", "以下仍是看过标准答案后选出的最佳单领域，不是实际预测。下列案例及汇总可通过data/processed/classify_domains.py 重算。", ""])
-    shown = 0
+    report = [
+        "# STARD domain audit", "",
+        "Document groups inherit every domain matched by their title. Explicit title overrides resolve ambiguous matches. Relevance judgments enter only the coverage calculation.", "",
+        "## Corpus and coverage", "",
+        "| Measure | Value |", "| --- | ---: |",
+    ]
+    for key, value in stats.items():
+        report.append(f"| {key} | {value} |")
+    report.extend(["", "## Domain membership", "",
+                   "A document may appear in multiple domains.", "",
+                   "| Parent | Domain | Name | Documents | Articles |", "| --- | --- | --- | ---: | ---: |"])
+    for row in summary:
+        report.append(f"| {row['parent_id']} | {row['domain_id']} | {row['domain_name']} "
+                      f"| {row['file_count']} | {row['article_count']} |")
+    report.extend(["", "## Sample articles", "",
+                   f"Seed {SEED}. Each domain contributes one article from each of five sampled documents.", ""])
+    for sample in samples:
+        excerpt = " ".join(sample["content"].split())[:180]
+        report.append(f"- {sample['domain_id']} / {sample['article_id']} / {sample['name']}: {excerpt}")
+    report.extend(["", "## Single-domain exclusions", "",
+                   "The first ten examples show relevant articles lost even with the best single domain chosen from the gold labels.", ""])
+    examples = 0
     for row in query_results:
-        if row["single_missing_gold"] and shown < 10:
-            names = []
-            for article_id in row["single_missing_gold"]:
-                names.append(by_id[article_id]["name"])
-            report.append(f"- Q{row['query_id']}：{row['query']}；最佳单领域 {row['best_single_domain']} 仍遗漏：{'；'.join(names)}。")
-            shown += 1
-    report.extend(["", "## 复现与数据版本", "",
-                   "在仓库根目录执行：`python data/processed/classify_domains.py`。结果写入 data/processed/file_domains.jsonl，说明写入 data/processed/数据集分类规则.md；不调用外部模型。",
-                   f"随机种子：{SEED}。文件分类清单记录文件 ID、名称、所含法条 ID、领域 ID 和匹配依据。",
-                   f"corpus.jsonl SHA-256：`{stats['corpus.jsonl_sha256']}`。",
-                   f"queries.json SHA-256：`{stats['queries.json_sha256']}`。",
-                   "原始数据来源：https://github.com/oneal2000/STARD 。"])
-    (OUT / "数据集分类规则.md").write_text("\n".join(report) + "\n", encoding="utf-8")
+        if row["single_missing_gold"]:
+            missing = ", ".join(row["single_missing_gold"])
+            report.append(f"- Query {row['query_id']}, domain {row['best_single_domain']}, missing articles {missing}")
+            examples += 1
+            if examples == 10:
+                break
+    (OUT / "domain-audit.md").write_text("\n".join(report) + "\n", encoding="utf-8")
     assert len(corpus) == len(article_domains)
     assert len(samples) == 5 * len(domains)
     assert sum(coverage_counts.values()) == len(queries)
